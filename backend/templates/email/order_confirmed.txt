@@ -1,0 +1,28 @@
+Bonjour {{ order.shipping_first_name }},
+
+Merci pour votre commande sur {{ SITE_NAME }} !
+
+Votre commande {{ order.order_number }} a bien été reçue.
+
+══════════════════════════════════════
+RÉCAPITULATIF
+══════════════════════════════════════
+{% for item in order_items %}{{ item.quantity }}x {{ item.product_name }}{% if item.variant_name %} ({{ item.variant_name }}){% endif %} — {{ item.unit_price|floatformat:2 }} {{ CURRENCY_SYMBOL }}
+{% endfor %}
+──────────────────────────────────────
+Total payé : {{ order.total_amount|floatformat:2 }} {{ CURRENCY_SYMBOL }}
+══════════════════════════════════════
+
+Adresse de livraison :
+{{ order.shipping_full_name }}
+{{ order.shipping_line1 }}{% if order.shipping_line2 %}
+{{ order.shipping_line2 }}{% endif %}
+{{ order.shipping_postal_code }} {{ order.shipping_city }}
+
+Délai estimé : 7 à 14 jours ouvrés depuis l'Europe.
+Vous recevrez un second email avec le numéro de suivi dès l'expédition.
+
+Des questions ? Répondez à cet email.
+
+— L'équipe {{ SITE_NAME }}
+{{ SITE_URL }}

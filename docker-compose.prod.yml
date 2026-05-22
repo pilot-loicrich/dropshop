@@ -1,0 +1,49 @@
+version: '3.9'
+
+# Fichier d'override pour la production.
+# Usage : docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+
+  web:
+    build:
+      context: ./backend
+      target: production
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+    restart: always
+    # Pas de volume de code source en prod — image seule fait foi
+    volumes:
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
+
+  celery:
+    build:
+      context: ./backend
+      target: production
+    command: celery -A config.celery worker --loglevel=warning --concurrency=4 -Q default,catalog_sync,order_sync,stock_sync
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+    restart: always
+    volumes: []
+
+  celery-beat:
+    build:
+      context: ./backend
+      target: production
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+    restart: always
+    volumes: []
+
+  nginx:
+    restart: always
+
+  postgres:
+    restart: always
+    # En prod, ne pas exposer PostgreSQL sur l'hôte
+    ports: []
+
+  redis:
+    restart: always
+    ports: []

@@ -1,0 +1,155 @@
+version: '3.9'
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Réseau interne isolé
+# ──────────────────────────────────────────────────────────────────────────────
+networks:
+  backend_net:
+    driver: bridge
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Volumes persistants
+# ──────────────────────────────────────────────────────────────────────────────
+volumes:
+  postgres_data:
+  redis_data:
+  static_volume:
+  media_volume:
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Services
+# ──────────────────────────────────────────────────────────────────────────────
+services:
+
+  # ── PostgreSQL 16 ──────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: drop_postgres
+    restart: unless-stopped
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB}
+      POSTGRES_USER:     ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── Redis 7 ────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: drop_redis
+    restart: unless-stopped
+    # 256 MB max, éviction LRU (cache HTTP + Celery broker)
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --save 60 1
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  # ── Django Web ─────────────────────────────────────────────────────────────
+  web:
+    build:
+      context: ./backend
+      target: development
+    container_name: drop_web
+    restart: unless-stopped
+    volumes:
+      - ./backend:/app
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ── Celery Worker ──────────────────────────────────────────────────────────
+  celery:
+    build:
+      context: ./backend
+      target: development
+    container_name: drop_celery
+    restart: unless-stopped
+    # 4 workers concurrents pour le traitement parallèle des syncs
+    command: celery -A config.celery worker --loglevel=info --concurrency=4 -Q default,catalog_sync,order_sync,stock_sync
+    volumes:
+      - ./backend:/app
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend_net
+
+  # ── Celery Beat (Scheduler) ────────────────────────────────────────────────
+  celery-beat:
+    build:
+      context: ./backend
+      target: development
+    container_name: drop_celery_beat
+    restart: unless-stopped
+    # DatabaseScheduler : les schedules sont éditables depuis l'admin Django
+    command: celery -A config.celery beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    volumes:
+      - ./backend:/app
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+    env_file:
+      - .env
+    depends_on:
+      - celery
+    networks:
+      - backend_net
+
+  # ── Nginx ──────────────────────────────────────────────────────────────────
+  nginx:
+    build: ./nginx
+    container_name: drop_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - static_volume:/app/staticfiles:ro
+      - media_volume:/app/media:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    networks:
+      - backend_net

@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /panier/
+Disallow: /commande/
+Disallow: /compte/
+Disallow: /api/
+
+# Pas d'indexation des pages de tri (duplicate content)
+Disallow: /produits/?tri=
+Disallow: /produits/?q=
+
+Sitemap: {{ sitemap_url }}

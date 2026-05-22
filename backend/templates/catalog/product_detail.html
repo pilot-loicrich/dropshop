@@ -1,0 +1,383 @@
+{% extends "base.html" %}
+
+{# ── Blocs SEO ─────────────────────────────────────────────────────────────── #}
+{% block title %}{{ meta_title }} — {{ SITE_NAME }}{% endblock %}
+{% block meta_description %}{{ meta_description }}{% endblock %}
+{% block og_type %}product{% endblock %}
+{% block og_title %}{{ meta_title }}{% endblock %}
+{% block og_description %}{{ meta_description }}{% endblock %}
+{% if og_image %}{% block og_image %}{{ og_image }}{% endblock %}{% endif %}
+
+{# ── Schema.org JSON-LD ────────────────────────────────────────────────────── #}
+{#
+  Deux blocs injectés :
+    1. Product + Offer + AggregateRating  → rich snippet Google Shopping
+    2. BreadcrumbList                     → fil d'Ariane dans les SERPs
+#}
+{% block schema_org %}
+<script type="application/ld+json">{{ schema_product }}</script>
+<script type="application/ld+json">{{ schema_breadcrumb }}</script>
+{% endblock %}
+
+{# ── Styles spécifiques à la fiche produit ─────────────────────────────────── #}
+{% block extra_css %}
+<style>
+  /* ── Galerie ──────────────────────────────────────────────── */
+  .gallery               { display: grid; grid-template-columns: 80px 1fr; gap: 1rem; }
+  .gallery__thumbs       { display: flex; flex-direction: column; gap: .5rem; }
+  .gallery__thumb        { width: 72px; height: 72px; border: 2px solid transparent;
+                           border-radius: 6px; overflow: hidden; cursor: pointer;
+                           transition: border-color .2s; }
+  .gallery__thumb:hover,
+  .gallery__thumb.active { border-color: #1a73e8; }
+  .gallery__thumb img    { width: 100%; height: 100%; object-fit: cover; }
+  .gallery__main         { border-radius: 10px; overflow: hidden; background: #f5f5f5;
+                           aspect-ratio: 1; position: relative; }
+  .gallery__main img     { width: 100%; height: 100%; object-fit: contain; }
+
+  /* ── Layout produit ───────────────────────────────────────── */
+  .product-layout        { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem;
+                           margin-top: 1.5rem; }
+  @media (max-width: 768px) {
+    .product-layout      { grid-template-columns: 1fr; gap: 1.5rem; }
+    .gallery             { grid-template-columns: 1fr; }
+    .gallery__thumbs     { flex-direction: row; overflow-x: auto; }
+  }
+
+  /* ── Infos produit ────────────────────────────────────────── */
+  .product-info__title   { font-size: 1.5rem; font-weight: 700; line-height: 1.3;
+                           margin-bottom: .75rem; }
+  .product-info__rating  { display: flex; align-items: center; gap: .5rem;
+                           margin-bottom: .75rem; font-size: .9rem; }
+  .product-info__price   { font-size: 2rem; font-weight: 700; color: #e63946;
+                           margin: 1rem 0; }
+  .product-info__shipping{ font-size: .85rem; color: #555; margin-bottom: 1rem; }
+  .product-info__desc    { font-size: .95rem; color: #333; line-height: 1.7;
+                           margin: 1.5rem 0; }
+
+  /* ── Sélecteur de variantes ───────────────────────────────── */
+  .variants              { margin: 1rem 0; }
+  .variants__label       { font-size: .85rem; font-weight: 600; color: #444;
+                           margin-bottom: .4rem; display: block; }
+  .variants__options     { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .variant-btn           { padding: .4rem .875rem; border: 1.5px solid #ccc;
+                           border-radius: 6px; background: #fff; cursor: pointer;
+                           font-size: .875rem; transition: all .15s; }
+  .variant-btn:hover,
+  .variant-btn.selected  { border-color: #1a73e8; background: #e8f0fe; color: #1a73e8; }
+  .variant-btn:disabled  { opacity: .45; cursor: not-allowed; }
+
+  /* ── Ajout au panier ──────────────────────────────────────── */
+  .add-to-cart           { display: flex; gap: .75rem; align-items: center;
+                           margin: 1.5rem 0; }
+  .qty-input             { width: 64px; text-align: center; padding: .6rem;
+                           border: 1px solid #ccc; border-radius: 6px; font-size: 1rem; }
+  .btn-cart              { flex: 1; padding: .75rem 1.5rem; background: #e63946;
+                           color: #fff; border: none; border-radius: 8px;
+                           font-size: 1rem; font-weight: 600; cursor: pointer;
+                           transition: background .2s; }
+  .btn-cart:hover        { background: #c1121f; }
+  .btn-cart:disabled     { background: #ccc; cursor: not-allowed; }
+
+  /* ── Bloc rating ──────────────────────────────────────────── */
+  .rating-block          { background: #f9f9f9; border-radius: 8px;
+                           padding: 1rem 1.25rem; margin-top: 1.5rem; }
+  .rating-block__score   { font-size: 2.5rem; font-weight: 700; color: #f4a20a;
+                           line-height: 1; }
+  .rating-block__stars   { font-size: 1.25rem; color: #f4a20a; margin: .25rem 0; }
+  .rating-block__count   { font-size: .875rem; color: #666; }
+
+  /* ── Produits similaires ──────────────────────────────────── */
+  .related-section       { margin-top: 4rem; }
+  .related-section h2    { font-size: 1.25rem; font-weight: 700; margin-bottom: 1.5rem; }
+</style>
+{% endblock %}
+
+{# ══════════════════════════════════════════════════════════════════════════════
+   CONTENU
+══════════════════════════════════════════════════════════════════════════════ #}
+{% block content %}
+
+{# Balisage microdata encadrant tout l'article — renforce le Product schema #}
+<article itemscope itemtype="https://schema.org/Product" aria-label="{{ product.name }}">
+  <meta itemprop="name"        content="{{ product.name }}">
+  <meta itemprop="description" content="{{ product.short_description|default:product.name }}">
+  <meta itemprop="sku"         content="{{ product.supplier_product_id }}">
+
+  <div class="product-layout">
+
+    {# ── Colonne gauche : Galerie ────────────────────────────────────────── #}
+    <section aria-label="Galerie photos" class="gallery" id="product-gallery">
+
+      {# Miniatures #}
+      <div class="gallery__thumbs" role="list" aria-label="Vignettes">
+        {% for img in product.images.all %}
+        <div role="listitem"
+             class="gallery__thumb {% if forloop.first %}active{% endif %}"
+             onclick="switchImage('{{ img.url }}', '{{ img.alt_text|escapejs }}', this)"
+             tabindex="0"
+             onkeydown="if(event.key==='Enter')switchImage('{{ img.url }}', '{{ img.alt_text|escapejs }}', this)"
+             aria-label="Voir image {{ forloop.counter }}">
+          <img src="{{ img.url }}"
+               alt="{{ img.alt_text }}"
+               loading="{% if forloop.first %}eager{% else %}lazy{% endif %}"
+               width="72" height="72">
+        </div>
+        {% empty %}
+        <div class="gallery__thumb active">
+          <img src="/static/img/placeholder.jpg" alt="{{ product.name }}" width="72" height="72">
+        </div>
+        {% endfor %}
+      </div>
+
+      {# Image principale #}
+      <div class="gallery__main">
+        {% with primary=product.primary_image %}
+        <img id="main-img"
+             src="{% if primary %}{{ primary.url }}{% else %}/static/img/placeholder.jpg{% endif %}"
+             alt="{% if primary %}{{ primary.alt_text }}{% else %}{{ product.name }}{% endif %}"
+             loading="eager"
+             width="600" height="600"
+             itemprop="image">
+        {% endwith %}
+      </div>
+
+    </section>
+
+    {# ── Colonne droite : Informations ───────────────────────────────────── #}
+    <section aria-label="Informations produit">
+
+      {# Catégorie #}
+      {% if product.category %}
+      <p style="font-size:.8rem; color:#888; margin-bottom:.5rem;">
+        <a href="{{ product.category.get_absolute_url }}" itemprop="category"
+           style="color:#888;">{{ product.category.name }}</a>
+      </p>
+      {% endif %}
+
+      {# Titre (H1 — un seul par page) #}
+      <h1 class="product-info__title">{{ product.name }}</h1>
+
+      {# ── Note agregée ──────────────────────────────────────────────────── #}
+      {% with review=product.review_summary %}
+      {% if review and review.review_count > 0 %}
+      <div class="product-info__rating"
+           itemprop="aggregateRating" itemscope itemtype="https://schema.org/AggregateRating"
+           aria-label="Note : {{ review.rating }} sur 5, {{ review.review_count }} avis">
+        <meta itemprop="ratingValue"  content="{{ review.rating }}">
+        <meta itemprop="reviewCount"  content="{{ review.review_count }}">
+        <meta itemprop="bestRating"   content="5">
+        <meta itemprop="worstRating"  content="1">
+        <span class="stars" aria-hidden="true">
+          {% with r=review.rating %}
+          {% if r >= 4.8 %}★★★★★
+          {% elif r >= 4.4 %}★★★★½
+          {% elif r >= 3.8 %}★★★★
+          {% else %}★★★{% endif %}
+          {% endwith %}
+        </span>
+        <strong>{{ review.rating }}</strong>
+        <span style="color:#888;">({{ review.review_count }} avis)</span>
+      </div>
+      {% endif %}
+      {% endwith %}
+
+      {# ── Prix + Offer ──────────────────────────────────────────────────── #}
+      <div itemprop="offers" itemscope itemtype="https://schema.org/Offer">
+        <meta itemprop="priceCurrency" content="EUR">
+        <link  itemprop="url"
+               href="{{ request.scheme }}://{{ request.get_host }}{{ product.get_absolute_url }}">
+
+        <p class="product-info__price">
+          <span itemprop="price" content="{{ product.selling_price }}">
+            {{ product.selling_price|floatformat:2 }}&nbsp;{{ CURRENCY_SYMBOL }}
+          </span>
+        </p>
+
+        {# Disponibilité #}
+        {% if product.stock_quantity > 0 %}
+          <link itemprop="availability" href="https://schema.org/InStock">
+          <span class="badge badge-instock" role="status" aria-live="polite">
+            ✓ En stock
+          </span>
+        {% else %}
+          <link itemprop="availability" href="https://schema.org/OutOfStock">
+          <span class="badge badge-outstock" role="status" aria-live="polite">
+            Rupture de stock
+          </span>
+        {% endif %}
+
+        <p class="product-info__shipping" style="margin-top:.5rem;">
+          🚚 Livraison rapide depuis l'Europe — suivi inclus
+        </p>
+      </div>
+
+      {# ── Variantes ────────────────────────────────────────────────────── #}
+      {% if product.variants.all %}
+      <div class="variants">
+        {% regroup product.variants.all by attributes as variant_groups %}
+        {% for attr_key, variants in variant_groups %}
+        <div style="margin-bottom:.75rem;">
+          <span class="variants__label">{{ attr_key }}</span>
+          <div class="variants__options" role="group" aria-label="Choisir {{ attr_key }}">
+            {% for v in variants %}
+            <button type="button"
+                    class="variant-btn {% if forloop.first %}selected{% endif %}"
+                    data-variant-id="{{ v.supplier_variant_id }}"
+                    aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}"
+                    {% if v.stock_quantity == 0 %}disabled aria-disabled="true"{% endif %}
+                    onclick="selectVariant(this, '{{ attr_key }}')">
+              {{ v.name }}
+              {% if v.stock_quantity == 0 %}<span style="font-size:.7rem; display:block; color:#999;">Épuisé</span>{% endif %}
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {# ── Ajout au panier ──────────────────────────────────────────────── #}
+      <form method="post" action="/panier/ajouter/" class="add-to-cart"
+            aria-label="Ajouter au panier">
+        {% csrf_token %}
+        <input type="hidden" name="product_id" value="{{ product.pk }}">
+        <input type="hidden" name="variant_id"  id="selected-variant" value="">
+
+        <label for="qty-input" class="sr-only">Quantité</label>
+        <input id="qty-input" type="number" name="quantity" value="1"
+               min="1" max="{{ product.stock_quantity }}"
+               class="qty-input"
+               aria-label="Quantité"
+               {% if product.stock_quantity == 0 %}disabled{% endif %}>
+
+        <button type="submit" class="btn-cart"
+                {% if product.stock_quantity == 0 %}disabled aria-disabled="true"{% endif %}
+                aria-label="Ajouter {{ product.name }} au panier">
+          {% if product.stock_quantity > 0 %}
+            🛒 Ajouter au panier
+          {% else %}
+            Indisponible
+          {% endif %}
+        </button>
+      </form>
+
+      {# ── Bloc note détaillé ────────────────────────────────────────────── #}
+      {% with review=product.review_summary %}
+      {% if review and review.review_count > 0 %}
+      <aside class="rating-block" aria-label="Résumé des avis">
+        <div style="display:flex; align-items:flex-start; gap:1.5rem; flex-wrap:wrap;">
+          <div style="text-align:center;">
+            <p class="rating-block__score">{{ review.rating }}</p>
+            <p class="rating-block__stars" aria-hidden="true">
+              {% with r=review.rating %}
+              {% if r >= 4.8 %}★★★★★{% elif r >= 4.4 %}★★★★½{% else %}★★★★{% endif %}
+              {% endwith %}
+            </p>
+            <p class="rating-block__count">{{ review.review_count }} avis vérifiés</p>
+          </div>
+          {% if review.five_star_pct %}
+          <div style="flex:1; min-width:160px;">
+            <div style="display:flex; align-items:center; gap:.5rem; font-size:.85rem;">
+              <span style="white-space:nowrap;">5 ★</span>
+              <div style="flex:1; background:#e8e8e8; border-radius:4px; height:8px;">
+                <div style="width:{{ review.five_star_pct }}%; background:#f4a20a; height:100%; border-radius:4px;"></div>
+              </div>
+              <span style="white-space:nowrap; color:#666;">{{ review.five_star_pct|floatformat:0 }}%</span>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+      </aside>
+      {% endif %}
+      {% endwith %}
+
+    </section>
+  </div>
+
+  {# ── Description produit ───────────────────────────────────────────────── #}
+  {% if product.description %}
+  <section aria-label="Description du produit" style="margin-top: 3rem;">
+    <h2 style="font-size:1.125rem; font-weight:700; margin-bottom:1rem;
+               padding-bottom:.5rem; border-bottom:2px solid #e8e8e8;">
+      Description
+    </h2>
+    <div class="product-info__desc" itemprop="description">
+      {{ product.description|linebreaks }}
+    </div>
+  </section>
+  {% endif %}
+
+</article>
+
+{# ── Produits similaires ───────────────────────────────────────────────────── #}
+{% if related_products %}
+<section class="related-section" aria-label="Produits similaires">
+  <h2>Vous aimerez aussi</h2>
+  <ul class="product-grid" style="list-style:none;">
+    {% for rp in related_products %}
+    <li>
+      <article class="product-card" aria-label="{{ rp.name }}">
+        <a href="{{ rp.get_absolute_url }}" class="product-card__img" tabindex="-1" aria-hidden="true">
+          {% with img=rp.images.all.0 %}
+          {% if img %}
+          <img src="{{ img.url }}" alt="{{ img.alt_text }}" loading="lazy" width="400" height="400">
+          {% else %}
+          <img src="/static/img/placeholder.jpg" alt="{{ rp.name }}" loading="lazy" width="400" height="400">
+          {% endif %}
+          {% endwith %}
+        </a>
+        <div class="product-card__body">
+          <h3 class="product-card__name">
+            <a href="{{ rp.get_absolute_url }}">{{ rp.name }}</a>
+          </h3>
+          <p class="product-card__price">{{ rp.selling_price|floatformat:2 }}&nbsp;{{ CURRENCY_SYMBOL }}</p>
+          <a href="{{ rp.get_absolute_url }}" class="btn btn-outline"
+             style="margin-top:.75rem; display:block; text-align:center; font-size:.85rem;">
+            Voir le produit
+          </a>
+        </div>
+      </article>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% endblock %}
+
+{# ── JavaScript ────────────────────────────────────────────────────────────── #}
+{% block extra_js %}
+<script>
+  // Galerie — changement d'image principale
+  function switchImage(url, alt, thumbEl) {
+    document.getElementById('main-img').src = url;
+    document.getElementById('main-img').alt = alt;
+    document.querySelectorAll('.gallery__thumb').forEach(function(el) {
+      el.classList.remove('active');
+      el.setAttribute('aria-pressed', 'false');
+    });
+    thumbEl.classList.add('active');
+    thumbEl.setAttribute('aria-pressed', 'true');
+  }
+
+  // Variantes — sélection + mise à jour du champ caché
+  function selectVariant(btn, attrKey) {
+    btn.closest('.variants__options').querySelectorAll('.variant-btn').forEach(function(b) {
+      b.classList.remove('selected');
+      b.setAttribute('aria-pressed', 'false');
+    });
+    btn.classList.add('selected');
+    btn.setAttribute('aria-pressed', 'true');
+    document.getElementById('selected-variant').value = btn.dataset.variantId;
+  }
+
+  // Initialiser la variante sélectionnée au chargement
+  document.addEventListener('DOMContentLoaded', function() {
+    var first = document.querySelector('.variant-btn.selected');
+    if (first) {
+      document.getElementById('selected-variant').value = first.dataset.variantId;
+    }
+  });
+</script>
+{% endblock %}

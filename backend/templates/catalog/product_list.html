@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+{# ── Entête section ────────────────────────────────────────────────────────── #}
+<section aria-labelledby="page-heading" style="margin-bottom:1.5rem;">
+  <div style="display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:1rem;">
+    <h1 id="page-heading" style="font-size:1.5rem; font-weight:700;">
+      {% if search_query %}
+        Résultats pour &laquo;&nbsp;{{ search_query }}&nbsp;&raquo;
+      {% else %}
+        Tous nos produits
+      {% endif %}
+    </h1>
+    <p style="color:#666; font-size:.9rem;">{{ paginator.count }} produit{{ paginator.count|pluralize }}</p>
+  </div>
+
+  {# ── Barre de recherche + Tri ─────────────────────────────────────────── #}
+  <form method="get" action="{% url 'catalog:product_list' %}"
+        style="display:flex; flex-wrap:wrap; gap:.75rem; margin-top:1rem;"
+        role="search" aria-label="Rechercher et trier les produits">
+
+    <div style="flex:1; min-width:200px; position:relative;">
+      <label for="search-input" class="sr-only">Rechercher un produit</label>
+      <input id="search-input"
+             type="search" name="q"
+             value="{{ search_query|default:'' }}"
+             placeholder="Rechercher un produit…"
+             aria-label="Mot-clé de recherche"
+             style="width:100%; padding:.5rem .875rem; border:1px solid #ccc; border-radius:6px; font-size:.95rem;">
+    </div>
+
+    <label for="sort-select" class="sr-only">Trier par</label>
+    <select id="sort-select" name="tri" onchange="this.form.submit()"
+            aria-label="Trier les produits"
+            style="padding:.5rem .875rem; border:1px solid #ccc; border-radius:6px; font-size:.9rem; background:#fff;">
+      <option value=""          {% if current_sort == '' %}selected{% endif %}>— Trier par —</option>
+      <option value="note"      {% if current_sort == 'note' %}selected{% endif %}>Meilleures notes</option>
+      <option value="prix_asc"  {% if current_sort == 'prix_asc' %}selected{% endif %}>Prix croissant</option>
+      <option value="prix_desc" {% if current_sort == 'prix_desc' %}selected{% endif %}>Prix décroissant</option>
+      <option value="nouveautes"{% if current_sort == 'nouveautes' %}selected{% endif %}>Nouveautés</option>
+    </select>
+  </form>
+</section>
+
+{# ── Catégories (navigation latérale / chips) ─────────────────────────────── #}
+{% if categories %}
+<nav aria-label="Filtrer par catégorie" style="margin-bottom:1.5rem; display:flex; flex-wrap:wrap; gap:.5rem;">
+  <a href="{% url 'catalog:product_list' %}"
+     class="btn {% if not request.resolver_match.kwargs.slug %}btn-primary{% else %}btn-outline{% endif %}"
+     style="font-size:.8rem; padding:.35rem .9rem;">Tous</a>
+  {% for cat in categories %}
+  <a href="{% url 'catalog:category' cat.slug %}"
+     class="btn btn-outline"
+     style="font-size:.8rem; padding:.35rem .9rem;"
+     aria-label="Voir la catégorie {{ cat.name }}">{{ cat.name }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+{# ── Grille produits ───────────────────────────────────────────────────────── #}
+{% if products %}
+<section aria-label="Liste des produits">
+  <ul class="product-grid" style="list-style:none;">
+    {% for product in products %}
+    <li>
+      <article class="product-card"
+               itemscope itemtype="https://schema.org/Product"
+               aria-label="{{ product.name }}">
+
+        {# Image #}
+        <a href="{{ product.get_absolute_url }}" class="product-card__img"
+           tabindex="-1" aria-hidden="true">
+          {% with img=product.images.all.0 %}
+          {% if img %}
+          <img src="{{ img.url }}"
+               alt="{{ img.alt_text }}"
+               loading="lazy"
+               width="400" height="400"
+               itemprop="image">
+          {% else %}
+          <img src="/static/img/placeholder.jpg"
+               alt="{{ product.name }}"
+               loading="lazy"
+               width="400" height="400">
+          {% endif %}
+          {% endwith %}
+        </a>
+
+        <div class="product-card__body">
+          {# Nom #}
+          <h2 class="product-card__name">
+            <a href="{{ product.get_absolute_url }}" itemprop="name">{{ product.name }}</a>
+          </h2>
+
+          {# Catégorie #}
+          {% if product.category %}
+          <p style="font-size:.75rem; color:#888; margin:.25rem 0;" itemprop="category">
+            {{ product.category.name }}
+          </p>
+          {% endif %}
+
+          {# Note #}
+          {% if product.supplier_rating %}
+          <p class="product-card__rating" aria-label="Note : {{ product.supplier_rating }} sur 5">
+            {% with r=product.supplier_rating %}
+            {% if r >= 4.8 %}★★★★★{% elif r >= 4.6 %}★★★★½{% else %}★★★★{% endif %}
+            {% endwith %}
+            <span style="color:#555;">({{ product.supplier_rating }})</span>
+          </p>
+          {% endif %}
+
+          {# Prix (Schema.org Offer) #}
+          <div itemprop="offers" itemscope itemtype="https://schema.org/Offer"
+               style="margin-top:.5rem;">
+            <meta itemprop="priceCurrency" content="EUR">
+            <meta itemprop="availability"
+                  content="{% if product.stock_quantity > 0 %}https://schema.org/InStock{% else %}https://schema.org/OutOfStock{% endif %}">
+            <link itemprop="url" href="{{ request.scheme }}://{{ request.get_host }}{{ product.get_absolute_url }}">
+
+            <p class="product-card__price" itemprop="price" content="{{ product.selling_price }}">
+              {{ product.selling_price|floatformat:2 }}&nbsp;{{ CURRENCY_SYMBOL }}
+            </p>
+          </div>
+
+          {# CTA #}
+          <a href="{{ product.get_absolute_url }}"
+             class="btn btn-primary"
+             style="margin-top:.875rem; display:block; text-align:center; font-size:.875rem;"
+             aria-label="Voir {{ product.name }}">
+            Voir le produit
+          </a>
+        </div>
+      </article>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+{# ── Pagination ────────────────────────────────────────────────────────────── #}
+{% if is_paginated %}
+<nav class="pagination" aria-label="Pagination du catalogue">
+  {% if page_obj.has_previous %}
+  <a href="?page={{ page_obj.previous_page_number }}{% if current_sort %}&tri={{ current_sort }}{% endif %}{% if search_query %}&q={{ search_query }}{% endif %}"
+     aria-label="Page précédente">&laquo; Précédent</a>
+  {% endif %}
+
+  {% for num in paginator.page_range %}
+    {% if page_obj.number == num %}
+      <span class="current" aria-current="page" aria-label="Page {{ num }}">{{ num }}</span>
+    {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+      <a href="?page={{ num }}{% if current_sort %}&tri={{ current_sort }}{% endif %}{% if search_query %}&q={{ search_query }}{% endif %}"
+         aria-label="Page {{ num }}">{{ num }}</a>
+    {% endif %}
+  {% endfor %}
+
+  {% if page_obj.has_next %}
+  <a href="?page={{ page_obj.next_page_number }}{% if current_sort %}&tri={{ current_sort }}{% endif %}{% if search_query %}&q={{ search_query }}{% endif %}"
+     aria-label="Page suivante">Suivant &raquo;</a>
+  {% endif %}
+</nav>
+{% endif %}
+
+{% else %}
+<div style="text-align:center; padding:4rem 0; color:#666;">
+  <p style="font-size:1.25rem; margin-bottom:.5rem;">Aucun produit trouvé.</p>
+  {% if search_query %}
+  <p>Essayez un autre mot-clé ou <a href="{% url 'catalog:product_list' %}">parcourez tout le catalogue</a>.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% endblock %}

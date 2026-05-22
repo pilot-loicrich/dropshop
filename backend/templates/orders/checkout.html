@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}Finaliser ma commande — {{ SITE_NAME }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+
+{% block extra_css %}
+<style>
+  .checkout-layout { display:grid; grid-template-columns:1fr 380px; gap:2rem; align-items:start; }
+  @media(max-width:900px){ .checkout-layout { grid-template-columns:1fr; } }
+
+  .checkout-form__section { background:#fff; border:1px solid #e8e8e8;
+    border-radius:10px; padding:1.5rem; margin-bottom:1.25rem; }
+  .checkout-form__title { font-size:1rem; font-weight:700; color:#111;
+    margin-bottom:1rem; padding-bottom:.625rem; border-bottom:1px solid #f0f0f0; }
+
+  .form-row  { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+  .form-group { margin-bottom:1rem; }
+  .form-group label { display:block; font-size:.85rem; font-weight:600; color:#444;
+    margin-bottom:.35rem; }
+  .form-group input, .form-group select {
+    width:100%; padding:.6rem .875rem; border:1.5px solid #ccc; border-radius:6px;
+    font-size:.95rem; background:#fff; transition:border-color .15s; }
+  .form-group input:focus, .form-group select:focus {
+    border-color:#1a73e8; outline:none; }
+  .form-group .errorlist { list-style:none; color:#e63946; font-size:.8rem; margin-top:.25rem; }
+
+  .payment-method { display:flex; flex-direction:column; gap:.625rem; }
+  .payment-option { display:flex; align-items:center; gap:.75rem; padding:.875rem 1rem;
+    border:1.5px solid #e8e8e8; border-radius:8px; cursor:pointer; transition:all .15s; }
+  .payment-option:has(input:checked) { border-color:#1a73e8; background:#e8f0fe; }
+  .payment-option input[type="radio"] { accent-color:#1a73e8; width:16px; height:16px; }
+  .payment-option__label { font-size:.95rem; font-weight:500; }
+  .payment-option__sub { font-size:.8rem; color:#888; }
+
+  .order-summary { background:#fff; border:1px solid #e8e8e8; border-radius:10px;
+    padding:1.5rem; position:sticky; top:80px; }
+  .order-summary__title { font-size:1rem; font-weight:700; margin-bottom:1rem;
+    padding-bottom:.625rem; border-bottom:1px solid #f0f0f0; }
+  .summary-item { display:flex; gap:.75rem; align-items:flex-start; padding:.75rem 0;
+    border-bottom:1px solid #f5f5f5; font-size:.875rem; }
+  .summary-item__img { width:52px; height:52px; border-radius:4px; object-fit:cover;
+    background:#f5f5f5; flex-shrink:0; }
+  .summary-item__name { flex:1; color:#333; line-height:1.4; }
+  .summary-item__price { font-weight:600; color:#111; white-space:nowrap; }
+  .summary-total { display:flex; justify-content:space-between; padding-top:1rem;
+    margin-top:.5rem; border-top:2px solid #e8e8e8; font-size:1.1rem; font-weight:700; }
+
+  .btn-submit { width:100%; padding:.875rem; background:#e63946; color:#fff;
+    border:none; border-radius:8px; font-size:1rem; font-weight:700;
+    cursor:pointer; margin-top:1.25rem; transition:background .2s; }
+  .btn-submit:hover { background:#c1121f; }
+
+  .secure-badge { text-align:center; font-size:.8rem; color:#888; margin-top:.75rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if messages %}
+  {% for message in messages %}
+  <div role="alert" style="background:#fff3cd;border:1px solid #ffc107;border-radius:6px;
+       padding:.75rem 1rem;margin-bottom:1rem;font-size:.9rem;">
+    {{ message }}
+  </div>
+  {% endfor %}
+{% endif %}
+
+<h1 style="font-size:1.5rem;font-weight:700;margin-bottom:1.5rem;">
+  Finaliser ma commande
+</h1>
+
+<form method="post" action="{% url 'payments:checkout' %}" novalidate>
+  {% csrf_token %}
+  <div class="checkout-layout">
+
+    {# ── Colonne gauche : Formulaire ──────────────────────────────────────── #}
+    <div>
+      {# Contact #}
+      <div class="checkout-form__section">
+        <p class="checkout-form__title">📧 Coordonnées</p>
+        <div class="form-group">
+          <label for="{{ form.email.id_for_label }}">Email *</label>
+          {{ form.email }}
+          {{ form.email.errors }}
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="{{ form.first_name.id_for_label }}">Prénom *</label>
+            {{ form.first_name }}
+            {{ form.first_name.errors }}
+          </div>
+          <div class="form-group">
+            <label for="{{ form.last_name.id_for_label }}">Nom *</label>
+            {{ form.last_name }}
+            {{ form.last_name.errors }}
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="{{ form.phone.id_for_label }}">Téléphone</label>
+          {{ form.phone }}
+        </div>
+      </div>
+
+      {# Adresse #}
+      <div class="checkout-form__section">
+        <p class="checkout-form__title">📦 Adresse de livraison</p>
+        <div class="form-group">
+          <label for="{{ form.address_line1.id_for_label }}">Adresse *</label>
+          {{ form.address_line1 }}
+          {{ form.address_line1.errors }}
+        </div>
+        <div class="form-group">
+          <label for="{{ form.address_line2.id_for_label }}">Complément (optionnel)</label>
+          {{ form.address_line2 }}
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="{{ form.postal_code.id_for_label }}">Code postal *</label>
+            {{ form.postal_code }}
+            {{ form.postal_code.errors }}
+          </div>
+          <div class="form-group">
+            <label for="{{ form.city.id_for_label }}">Ville *</label>
+            {{ form.city }}
+            {{ form.city.errors }}
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="{{ form.country.id_for_label }}">Pays *</label>
+          {{ form.country }}
+        </div>
+      </div>
+
+      {# Mode de paiement #}
+      <div class="checkout-form__section">
+        <p class="checkout-form__title">💳 Mode de paiement</p>
+        <div class="payment-method" role="radiogroup" aria-label="Choisir un mode de paiement">
+          <label class="payment-option">
+            <input type="radio" name="payment_method" value="stripe"
+                   {% if form.payment_method.value == 'stripe' or not form.is_bound %}checked{% endif %}
+                   required>
+            <span>
+              <span class="payment-option__label">💳 Carte bancaire</span>
+              <span class="payment-option__sub">Paiement sécurisé via Stripe — Visa, Mastercard, CB</span>
+            </span>
+          </label>
+          <label class="payment-option">
+            <input type="radio" name="payment_method" value="paypal"
+                   {% if form.payment_method.value == 'paypal' %}checked{% endif %}>
+            <span>
+              <span class="payment-option__label">🅿 PayPal</span>
+              <span class="payment-option__sub">Compte PayPal ou carte via PayPal</span>
+            </span>
+          </label>
+        </div>
+        {{ form.payment_method.errors }}
+      </div>
+    </div>
+
+    {# ── Colonne droite : Récapitulatif ───────────────────────────────────── #}
+    <aside class="order-summary" aria-label="Récapitulatif de commande">
+      <p class="order-summary__title">Votre commande</p>
+
+      {% for item in cart_items %}
+      <div class="summary-item">
+        {% with img=item.product.images.all.0 %}
+        {% if img %}
+        <img class="summary-item__img" src="{{ img.url }}" alt="{{ img.alt_text }}" loading="lazy">
+        {% else %}
+        <div class="summary-item__img"></div>
+        {% endif %}
+        {% endwith %}
+        <div class="summary-item__name">
+          {{ item.product.name }}
+          {% if item.variant %}<br><small style="color:#888;">{{ item.variant.name }}</small>{% endif %}
+          <br><small style="color:#888;">Qté : {{ item.quantity }}</small>
+        </div>
+        <div class="summary-item__price">
+          {{ item.line_total|floatformat:2 }}&nbsp;{{ CURRENCY_SYMBOL }}
+        </div>
+      </div>
+      {% endfor %}
+
+      <div class="summary-total">
+        <span>Total</span>
+        <span style="color:#e63946;">{{ cart_total|floatformat:2 }}&nbsp;{{ CURRENCY_SYMBOL }}</span>
+      </div>
+
+      <button type="submit" class="btn-submit" aria-label="Confirmer et payer">
+        Confirmer et payer →
+      </button>
+      <p class="secure-badge">🔒 Paiement 100% sécurisé</p>
+    </aside>
+
+  </div>
+</form>
+{% endblock %}

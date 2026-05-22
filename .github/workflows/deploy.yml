@@ -1,0 +1,215 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# CI/CD — Build → ECR → ECS Fargate
+# Déclenché sur chaque push vers la branche main.
+#
+# Jobs :
+#   lint     → ruff (PEP8 + erreurs de base)
+#   build    → Docker multi-stage "production", push ECR (web + celery + nginx)
+#   deploy   → migration DB (ECS run-task one-off) + force-new-deployment ECS
+# ──────────────────────────────────────────────────────────────────────────────
+name: Deploy to AWS ECS
+
+on:
+  push:
+    branches: [main]
+
+env:
+  AWS_REGION:        ${{ secrets.AWS_REGION }}
+  ECR_REGISTRY:      ${{ secrets.ECR_REGISTRY }}         # <account>.dkr.ecr.<region>.amazonaws.com
+  ECR_REPO_WEB:      ${{ secrets.ECR_REPO_WEB }}         # dropshop-web
+  ECR_REPO_CELERY:   ${{ secrets.ECR_REPO_CELERY }}      # dropshop-celery
+  ECR_REPO_NGINX:    ${{ secrets.ECR_REPO_NGINX }}       # dropshop-nginx
+  ECS_CLUSTER:       ${{ secrets.ECS_CLUSTER }}           # dropshop-cluster
+  ECS_SERVICE_WEB:   ${{ secrets.ECS_SERVICE_WEB }}      # dropshop-web-service
+  ECS_SERVICE_CELERY:${{ secrets.ECS_SERVICE_CELERY }}   # dropshop-celery-service
+  ECS_TASK_MIGRATE:  ${{ secrets.ECS_TASK_MIGRATE }}     # dropshop-migrate (run-task)
+  ECS_SUBNET_IDS:    ${{ secrets.ECS_SUBNET_IDS }}       # subnet-aaa,subnet-bbb
+  ECS_SG_ID:         ${{ secrets.ECS_SG_ID }}            # sg-xxxxxxxxxx
+
+# ──────────────────────────────────────────────────────────────────────────────
+# JOB 1 — Lint
+# ──────────────────────────────────────────────────────────────────────────────
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ruff
+        run: pip install ruff==0.4.4
+
+      - name: Run ruff
+        run: ruff check backend/
+        # Règles : E (pycodestyle), F (pyflakes), I (isort), W (warnings)
+        # Configuré via pyproject.toml ou ruff.toml à la racine si présent.
+
+# ──────────────────────────────────────────────────────────────────────────────
+# JOB 2 — Build & push vers Amazon ECR
+# ──────────────────────────────────────────────────────────────────────────────
+  build:
+    name: Build & Push to ECR
+    runs-on: ubuntu-latest
+    needs: lint
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # ── Authentification AWS ─────────────────────────────────────────────────
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id:     ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region:            ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # ── Tag unique = SHA court du commit ────────────────────────────────────
+      - name: Set image tag
+        id: meta
+        run: echo "tag=${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
+
+      # ── Cache des layers Docker (accélère les rebuilds) ─────────────────────
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # ── Image Web (Django + Gunicorn) ────────────────────────────────────────
+      - name: Build & push web image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file:    ./backend/Dockerfile
+          target:  production
+          push:    true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_WEB }}:${{ steps.meta.outputs.tag }}
+            ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_WEB }}:latest
+          cache-from: type=gha
+          cache-to:   type=gha,mode=max
+          build-args: |
+            DJANGO_SETTINGS_MODULE=config.settings.production
+
+      # ── Image Celery (même base, CMD différente dans la task ECS) ───────────
+      # On réutilise exactement la même image Django : le CMD est surchargé
+      # dans la Task Definition ECS côté worker. Pas besoin d'un Dockerfile séparé.
+      - name: Tag web image as celery image
+        run: |
+          docker pull ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_WEB }}:${{ steps.meta.outputs.tag }}
+          docker tag  ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_WEB }}:${{ steps.meta.outputs.tag }} \
+                      ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_CELERY }}:${{ steps.meta.outputs.tag }}
+          docker tag  ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_WEB }}:${{ steps.meta.outputs.tag }} \
+                      ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_CELERY }}:latest
+          docker push ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_CELERY }}:${{ steps.meta.outputs.tag }}
+          docker push ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_CELERY }}:latest
+
+      # ── Image Nginx (reverse-proxy statique) ─────────────────────────────────
+      - name: Build & push nginx image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./nginx
+          file:    ./nginx/Dockerfile
+          push:    true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_NGINX }}:${{ steps.meta.outputs.tag }}
+            ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_NGINX }}:latest
+          cache-from: type=gha
+          cache-to:   type=gha,mode=max
+
+# ──────────────────────────────────────────────────────────────────────────────
+# JOB 3 — Déploiement ECS
+# ──────────────────────────────────────────────────────────────────────────────
+  deploy:
+    name: Deploy to ECS
+    runs-on: ubuntu-latest
+    needs: build
+    environment: production   # Protection gate optionnel (reviewers dans les settings GitHub)
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id:     ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region:            ${{ env.AWS_REGION }}
+
+      # ── Migration DB — ECS run-task one-off ─────────────────────────────────
+      # Lance un conteneur éphémère avec la même image web mais la commande migrate.
+      # Attend la fin d'exécution avant de déployer le nouveau service.
+      - name: Run DB migrations (ECS one-off task)
+        run: |
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "$ECS_CLUSTER" \
+            --task-definition "$ECS_TASK_MIGRATE" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[$ECS_SUBNET_IDS],securityGroups=[$ECS_SG_ID],assignPublicIp=DISABLED}" \
+            --overrides '{
+              "containerOverrides": [{
+                "name": "web",
+                "command": ["python", "manage.py", "migrate", "--noinput"]
+              }]
+            }' \
+            --query 'tasks[0].taskArn' \
+            --output text)
+
+          echo "Migration task ARN: $TASK_ARN"
+
+          # Attente de la fin (timeout 5 min)
+          aws ecs wait tasks-stopped \
+            --cluster "$ECS_CLUSTER" \
+            --tasks "$TASK_ARN"
+
+          EXIT_CODE=$(aws ecs describe-tasks \
+            --cluster "$ECS_CLUSTER" \
+            --tasks "$TASK_ARN" \
+            --query 'tasks[0].containers[0].exitCode' \
+            --output text)
+
+          echo "Migration exit code: $EXIT_CODE"
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "::error::Migration failed with exit code $EXIT_CODE"
+            exit 1
+          fi
+
+      # ── Mise à jour du service Web ────────────────────────────────────────────
+      - name: Force new deployment — Web
+        run: |
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE_WEB" \
+            --force-new-deployment
+
+      # ── Mise à jour du service Celery ─────────────────────────────────────────
+      - name: Force new deployment — Celery
+        run: |
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE_CELERY" \
+            --force-new-deployment
+
+      # ── Attendre la stabilisation du service Web ─────────────────────────────
+      - name: Wait for Web service stability
+        run: |
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE_WEB"
+          echo "Web service is stable."
+
+      # ── Résumé du déploiement ─────────────────────────────────────────────────
+      - name: Deployment summary
+        run: |
+          echo "### Deployment complete" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Commit:** \`${GITHUB_SHA::8}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Web image:** \`$ECR_REGISTRY/$ECR_REPO_WEB:${GITHUB_SHA::8}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Celery image:** \`$ECR_REGISTRY/$ECR_REPO_CELERY:${GITHUB_SHA::8}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Nginx image:** \`$ECR_REGISTRY/$ECR_REPO_NGINX:${GITHUB_SHA::8}\`" >> "$GITHUB_STEP_SUMMARY"

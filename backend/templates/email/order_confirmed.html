@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Confirmation de commande {{ order.order_number }}</title>
+</head>
+
+{#
+  Template d'email HTML — pas d'héritage de base.html.
+  Contraintes email :
+    - Pas de CSS Grid / Flexbox (clients mail legacy)
+    - Styles inline uniquement
+    - Tables pour la mise en page
+    - Pas de polices externes
+#}
+
+<body style="margin:0;padding:0;background:#f4f4f4;font-family:Arial,'Helvetica Neue',Helvetica,sans-serif;color:#333;">
+
+  <table width="100%" cellpadding="0" cellspacing="0" border="0"
+         style="background:#f4f4f4;padding:30px 0;">
+    <tr>
+      <td align="center">
+
+        {# ── Conteneur principal (max 600px) ──────────────────────────────── #}
+        <table width="600" cellpadding="0" cellspacing="0" border="0"
+               style="background:#ffffff;border-radius:8px;overflow:hidden;
+                      box-shadow:0 2px 8px rgba(0,0,0,.08);">
+
+          {# ── Header ────────────────────────────────────────────────────── #}
+          <tr>
+            <td style="background:#1a73e8;padding:32px 40px;text-align:center;">
+              <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;
+                         letter-spacing:-.5px;">
+                {{ SITE_NAME }}
+              </h1>
+            </td>
+          </tr>
+
+          {# ── Corps ─────────────────────────────────────────────────────── #}
+          <tr>
+            <td style="padding:40px;">
+
+              {# Titre #}
+              <h2 style="margin:0 0 8px;font-size:22px;color:#111;">
+                Merci pour votre commande&nbsp;!
+              </h2>
+              <p style="margin:0 0 24px;color:#555;font-size:15px;line-height:1.6;">
+                Votre commande <strong style="color:#111;">{{ order.order_number }}</strong>
+                a bien été reçue et est en cours de traitement.
+                Vous recevrez un second email dès qu'elle sera expédiée.
+              </p>
+
+              {# ── Récapitulatif produits ─────────────────────────────────── #}
+              <table width="100%" cellpadding="0" cellspacing="0" border="0"
+                     style="border-top:2px solid #e8e8e8;margin-bottom:24px;">
+                <thead>
+                  <tr style="background:#f9f9f9;">
+                    <th style="padding:12px 0;text-align:left;font-size:12px;
+                               text-transform:uppercase;color:#888;font-weight:700;
+                               border-bottom:1px solid #e8e8e8;">Produit</th>
+                    <th style="padding:12px 8px;text-align:center;font-size:12px;
+                               text-transform:uppercase;color:#888;font-weight:700;
+                               border-bottom:1px solid #e8e8e8;">Qté</th>
+                    <th style="padding:12px 0;text-align:right;font-size:12px;
+                               text-transform:uppercase;color:#888;font-weight:700;
+                               border-bottom:1px solid #e8e8e8;">Prix</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for item in order_items %}
+                  <tr>
+                    <td style="padding:14px 0;border-bottom:1px solid #f0f0f0;
+                               font-size:14px;color:#333;">
+                      <strong>{{ item.product_name }}</strong>
+                      {% if item.variant_name %}
+                      <br><span style="font-size:12px;color:#888;">{{ item.variant_name }}</span>
+                      {% endif %}
+                    </td>
+                    <td style="padding:14px 8px;border-bottom:1px solid #f0f0f0;
+                               text-align:center;font-size:14px;color:#555;">
+                      {{ item.quantity }}
+                    </td>
+                    <td style="padding:14px 0;border-bottom:1px solid #f0f0f0;
+                               text-align:right;font-size:14px;color:#111;
+                               white-space:nowrap;">
+                      {{ item.unit_price|floatformat:2 }}&nbsp;{{ CURRENCY_SYMBOL }}
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+
+              {# ── Total ─────────────────────────────────────────────────── #}
+              <table width="100%" cellpadding="0" cellspacing="0" border="0"
+                     style="margin-bottom:32px;">
+                <tr>
+                  <td style="font-size:14px;color:#555;">Sous-total</td>
+                  <td style="text-align:right;font-size:14px;color:#555;">
+                    {{ order.subtotal|floatformat:2 }}&nbsp;{{ CURRENCY_SYMBOL }}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="font-size:14px;color:#555;padding-top:6px;">Livraison</td>
+                  <td style="text-align:right;font-size:14px;color:#4caf50;padding-top:6px;">
+                    {% if order.shipping_fee %}
+                    {{ order.shipping_fee|floatformat:2 }}&nbsp;{{ CURRENCY_SYMBOL }}
+                    {% else %}
+                    Offerte
+                    {% endif %}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding-top:12px;border-top:2px solid #e8e8e8;">
+                    <strong style="font-size:16px;color:#111;">Total payé</strong>
+                  </td>
+                  <td style="padding-top:12px;text-align:right;
+                             border-top:2px solid #e8e8e8;">
+                    <strong style="font-size:18px;color:#e63946;">
+                      {{ order.total_amount|floatformat:2 }}&nbsp;{{ CURRENCY_SYMBOL }}
+                    </strong>
+                  </td>
+                </tr>
+              </table>
+
+              {# ── Adresse de livraison ───────────────────────────────────── #}
+              <table width="100%" cellpadding="0" cellspacing="0" border="0"
+                     style="background:#f9f9f9;border-radius:6px;margin-bottom:32px;">
+                <tr>
+                  <td style="padding:20px;">
+                    <p style="margin:0 0 6px;font-size:12px;text-transform:uppercase;
+                               color:#888;font-weight:700;letter-spacing:.05em;">
+                      Livraison à
+                    </p>
+                    <p style="margin:0;font-size:14px;color:#333;line-height:1.7;">
+                      {{ order.shipping_full_name }}<br>
+                      {{ order.shipping_line1 }}<br>
+                      {% if order.shipping_line2 %}{{ order.shipping_line2 }}<br>{% endif %}
+                      {{ order.shipping_postal_code }} {{ order.shipping_city }}<br>
+                      {{ order.shipping_country }}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+              {# ── CTA ───────────────────────────────────────────────────── #}
+              <table width="100%" cellpadding="0" cellspacing="0" border="0"
+                     style="margin-bottom:32px;">
+                <tr>
+                  <td align="center">
+                    <a href="{{ SITE_URL }}/produits/"
+                       style="display:inline-block;background:#1a73e8;color:#ffffff;
+                              text-decoration:none;padding:14px 32px;border-radius:6px;
+                              font-size:15px;font-weight:700;">
+                      Continuer mes achats
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              {# ── Message de confiance ──────────────────────────────────── #}
+              <p style="margin:0;font-size:13px;color:#888;line-height:1.6;
+                         text-align:center;border-top:1px solid #f0f0f0;
+                         padding-top:20px;">
+                Des questions ? Répondez à cet email, nous vous répondrons sous 24h.<br>
+                Délai de livraison estimé : 7 à 14 jours ouvrés depuis l'Europe.
+              </p>
+
+            </td>
+          </tr>
+
+          {# ── Footer ────────────────────────────────────────────────────── #}
+          <tr>
+            <td style="background:#f9f9f9;padding:20px 40px;
+                       border-top:1px solid #e8e8e8;">
+              <p style="margin:0;font-size:12px;color:#aaa;text-align:center;
+                         line-height:1.6;">
+                &copy; {% now "Y" %} {{ SITE_NAME }} — Tous droits réservés<br>
+                <a href="{{ SITE_URL }}" style="color:#1a73e8;text-decoration:none;">
+                  {{ SITE_URL }}
+                </a>
+              </p>
+            </td>
+          </tr>
+
+        </table>
+        {# / Conteneur principal #}
+
+      </td>
+    </tr>
+  </table>
+
+</body>
+</html>

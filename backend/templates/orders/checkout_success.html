@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Commande confirmée — {{ SITE_NAME }}{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+
+{% block content %}
+<div style="max-width:540px; margin:4rem auto; text-align:center;">
+
+  {# Icône succès #}
+  <div style="width:72px; height:72px; background:#d4edda; border-radius:50%;
+              display:flex; align-items:center; justify-content:center;
+              font-size:2rem; margin:0 auto 1.5rem;">
+    ✓
+  </div>
+
+  <h1 style="font-size:1.75rem; font-weight:700; color:#111; margin-bottom:.75rem;">
+    Merci pour votre commande&nbsp;!
+  </h1>
+
+  {% if order_number %}
+  <p style="font-size:1.1rem; color:#555; margin-bottom:.5rem;">
+    Numéro de commande :
+    <strong style="color:#111; font-size:1.2rem;">{{ order_number }}</strong>
+  </p>
+  {% endif %}
+
+  <p style="color:#555; margin-bottom:2rem; line-height:1.7;">
+    Votre paiement est en cours de validation.<br>
+    Vous recevrez un email de confirmation dans quelques minutes.<br>
+    Délai de livraison estimé : <strong>7 à 14 jours ouvrés</strong>.
+  </p>
+
+  {# Étapes de suivi #}
+  <div style="display:flex; justify-content:center; gap:0; margin-bottom:2.5rem;">
+    {% for step, label in steps %}
+    <div style="flex:1; text-align:center; position:relative;">
+      <div style="width:32px; height:32px; border-radius:50%; margin:0 auto .5rem;
+                  background:{% if forloop.counter <= 2 %}#1a73e8{% else %}#e8e8e8{% endif %};
+                  color:{% if forloop.counter <= 2 %}#fff{% else %}#999{% endif %};
+                  display:flex; align-items:center; justify-content:center;
+                  font-size:.8rem; font-weight:700; position:relative; z-index:1;">
+        {% if forloop.counter <= 2 %}✓{% else %}{{ forloop.counter }}{% endif %}
+      </div>
+      <p style="font-size:.75rem; color:{% if forloop.counter <= 2 %}#1a73e8{% else %}#999{% endif %};
+                font-weight:{% if forloop.counter <= 2 %}700{% else %}400{% endif %};">
+        {{ label }}
+      </p>
+      {% if not forloop.last %}
+      <div style="position:absolute; top:16px; left:50%; right:-50%; height:2px;
+                  background:{% if forloop.counter < 2 %}#1a73e8{% else %}#e8e8e8{% endif %};
+                  z-index:0;"></div>
+      {% endif %}
+    </div>
+    {% empty %}
+    {# Étapes par défaut si non fourni par la vue #}
+    <div style="flex:1;text-align:center;">
+      <div style="width:32px;height:32px;border-radius:50%;margin:0 auto .5rem;
+           background:#1a73e8;color:#fff;display:flex;align-items:center;
+           justify-content:center;font-size:.8rem;">✓</div>
+      <p style="font-size:.75rem;color:#1a73e8;font-weight:700;">Commande</p>
+    </div>
+    <div style="flex:1;text-align:center;">
+      <div style="width:32px;height:32px;border-radius:50%;margin:0 auto .5rem;
+           background:#1a73e8;color:#fff;display:flex;align-items:center;
+           justify-content:center;font-size:.8rem;">✓</div>
+      <p style="font-size:.75rem;color:#1a73e8;font-weight:700;">Paiement</p>
+    </div>
+    <div style="flex:1;text-align:center;">
+      <div style="width:32px;height:32px;border-radius:50%;margin:0 auto .5rem;
+           background:#e8e8e8;color:#999;display:flex;align-items:center;
+           justify-content:center;font-size:.8rem;">3</div>
+      <p style="font-size:.75rem;color:#999;">Préparation</p>
+    </div>
+    <div style="flex:1;text-align:center;">
+      <div style="width:32px;height:32px;border-radius:50%;margin:0 auto .5rem;
+           background:#e8e8e8;color:#999;display:flex;align-items:center;
+           justify-content:center;font-size:.8rem;">4</div>
+      <p style="font-size:.75rem;color:#999;">Expédition</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <a href="{% url 'catalog:product_list' %}"
+     class="btn btn-primary"
+     style="font-size:.95rem; padding:.75rem 2rem;">
+    Continuer mes achats
+  </a>
+
+</div>
+{% endblock %}

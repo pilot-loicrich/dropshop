@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}{{ meta_title }}{% endblock %}
+{% block meta_description %}{{ meta_description }}{% endblock %}
+{% block og_type %}website{% endblock %}
+{% block og_title %}{{ meta_title }}{% endblock %}
+{% block og_description %}{{ meta_description }}{% endblock %}
+
+{% block content %}
+
+{# ── En-tête catégorie ─────────────────────────────────────────────────────── #}
+<section aria-labelledby="cat-heading" style="margin-bottom:1.5rem;">
+  <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem;">
+    <div>
+      <h1 id="cat-heading" style="font-size:1.5rem; font-weight:700;">
+        {{ category.name }}
+      </h1>
+      {% if category.description %}
+      <p style="color:#555; margin-top:.4rem; font-size:.95rem; max-width:60ch;">
+        {{ category.description }}
+      </p>
+      {% endif %}
+    </div>
+    <p style="color:#666; font-size:.9rem; white-space:nowrap;">
+      {{ paginator.count }} produit{{ paginator.count|pluralize }}
+    </p>
+  </div>
+
+  {# ── Sous-catégories ───────────────────────────────────────────────────── #}
+  {% if subcategories %}
+  <nav aria-label="Sous-catégories de {{ category.name }}"
+       style="display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1rem;">
+    {% for sub in subcategories %}
+    <a href="{% url 'catalog:category' sub.slug %}"
+       class="btn btn-outline"
+       style="font-size:.8rem; padding:.35rem .9rem;">
+      {{ sub.name }}
+    </a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+</section>
+
+{# ── Grille produits ───────────────────────────────────────────────────────── #}
+{% if products %}
+<section aria-label="Produits dans {{ category.name }}">
+  <ul class="product-grid" style="list-style:none;">
+    {% for product in products %}
+    <li>
+      <article class="product-card"
+               itemscope itemtype="https://schema.org/Product"
+               aria-label="{{ product.name }}">
+
+        <a href="{{ product.get_absolute_url }}" class="product-card__img"
+           tabindex="-1" aria-hidden="true">
+          {% with img=product.images.all.0 %}
+          {% if img %}
+          <img src="{{ img.url }}" alt="{{ img.alt_text }}"
+               loading="lazy" width="400" height="400" itemprop="image">
+          {% else %}
+          <img src="/static/img/placeholder.jpg" alt="{{ product.name }}"
+               loading="lazy" width="400" height="400">
+          {% endif %}
+          {% endwith %}
+        </a>
+
+        <div class="product-card__body">
+          {% if product.is_featured %}
+          <span class="badge badge-instock"
+                style="margin-bottom:.4rem; display:inline-block;">Coup de cœur</span>
+          {% endif %}
+
+          <h2 class="product-card__name">
+            <a href="{{ product.get_absolute_url }}" itemprop="name">{{ product.name }}</a>
+          </h2>
+
+          {% if product.supplier_rating %}
+          <p class="product-card__rating"
+             aria-label="Note : {{ product.supplier_rating }} sur 5">
+            <span aria-hidden="true">
+              {% with r=product.supplier_rating %}
+              {% if r >= 4.8 %}★★★★★{% elif r >= 4.6 %}★★★★½{% else %}★★★★{% endif %}
+              {% endwith %}
+            </span>
+            <span style="color:#555;">({{ product.supplier_rating }})</span>
+          </p>
+          {% endif %}
+
+          <div itemprop="offers" itemscope itemtype="https://schema.org/Offer">
+            <meta itemprop="priceCurrency" content="EUR">
+            <meta itemprop="availability"
+                  content="{% if product.stock_quantity > 0 %}https://schema.org/InStock{% else %}https://schema.org/OutOfStock{% endif %}">
+            <p class="product-card__price"
+               itemprop="price" content="{{ product.selling_price }}">
+              {{ product.selling_price|floatformat:2 }}&nbsp;{{ CURRENCY_SYMBOL }}
+            </p>
+          </div>
+
+          <a href="{{ product.get_absolute_url }}"
+             class="btn btn-primary"
+             style="margin-top:.875rem; display:block; text-align:center; font-size:.875rem;"
+             aria-label="Voir {{ product.name }}">
+            Voir le produit
+          </a>
+        </div>
+      </article>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+{# ── Pagination ────────────────────────────────────────────────────────────── #}
+{% if is_paginated %}
+<nav class="pagination" aria-label="Pagination — {{ category.name }}">
+  {% if page_obj.has_previous %}
+  <a href="?page={{ page_obj.previous_page_number }}"
+     aria-label="Page précédente">&laquo; Précédent</a>
+  {% endif %}
+
+  {% for num in paginator.page_range %}
+    {% if page_obj.number == num %}
+      <span class="current" aria-current="page">{{ num }}</span>
+    {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+      <a href="?page={{ num }}" aria-label="Page {{ num }}">{{ num }}</a>
+    {% endif %}
+  {% endfor %}
+
+  {% if page_obj.has_next %}
+  <a href="?page={{ page_obj.next_page_number }}"
+     aria-label="Page suivante">Suivant &raquo;</a>
+  {% endif %}
+</nav>
+{% endif %}
+
+{% else %}
+<div style="text-align:center; padding:4rem 0; color:#666;">
+  <p style="font-size:1.125rem;">Aucun produit dans cette catégorie pour le moment.</p>
+  <a href="{% url 'catalog:product_list' %}" class="btn btn-primary"
+     style="margin-top:1rem; display:inline-block;">
+    Voir tout le catalogue
+  </a>
+</div>
+{% endif %}
+
+{% endblock %}

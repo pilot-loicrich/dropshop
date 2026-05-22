@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  {# ── Titre SEO (70 chars max recommandé) ──────────────────────────────── #}
+  <title>{% block title %}{% if meta_title %}{{ meta_title }} — {{ SITE_NAME }}{% else %}{{ SITE_NAME }}{% endif %}{% endblock %}</title>
+
+  {# ── Meta description (160 chars max) ────────────────────────────────── #}
+  <meta name="description" content="{% block meta_description %}{{ meta_description|default:'' }}{% endblock %}">
+
+  {# ── Indexation ───────────────────────────────────────────────────────── #}
+  <meta name="robots" content="{% block robots %}index, follow{% endblock %}">
+  <link rel="canonical" href="{% block canonical %}{{ canonical_url|default:request.build_absolute_uri }}{% endblock %}">
+
+  {# ── Open Graph ──────────────────────────────────────────────────────── #}
+  <meta property="og:type"        content="{% block og_type %}website{% endblock %}">
+  <meta property="og:site_name"   content="{{ SITE_NAME }}">
+  <meta property="og:locale"      content="fr_FR">
+  <meta property="og:title"       content="{% block og_title %}{{ meta_title|default:SITE_NAME }}{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}{{ meta_description|default:'' }}{% endblock %}">
+  <meta property="og:url"         content="{{ request.build_absolute_uri }}">
+  {% if og_image %}<meta property="og:image" content="{{ og_image }}">
+  <meta property="og:image:alt"   content="{{ meta_title|default:SITE_NAME }}">{% endif %}
+
+  {# ── Twitter Card ─────────────────────────────────────────────────────── #}
+  <meta name="twitter:card"        content="summary_large_image">
+  <meta name="twitter:title"       content="{{ meta_title|default:SITE_NAME }}">
+  <meta name="twitter:description" content="{{ meta_description|default:'' }}">
+  {% if og_image %}<meta name="twitter:image" content="{{ og_image }}">{% endif %}
+
+  {# ── Schema.org JSON-LD ───────────────────────────────────────────────── #}
+  {% block schema_org %}{% endblock %}
+
+  {# ── Styles ───────────────────────────────────────────────────────────── #}
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body  { font-family: system-ui, -apple-system, sans-serif; color: #111; background: #fff; line-height: 1.6; }
+    a     { color: #1a73e8; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    img   { max-width: 100%; height: auto; display: block; }
+
+    /* ── Layout ─────────────────────────────────────── */
+    .container    { max-width: 1200px; margin: 0 auto; padding: 0 1rem; }
+    .site-header  { background: #fff; border-bottom: 1px solid #e8e8e8; padding: .75rem 0; position: sticky; top: 0; z-index: 100; }
+    .site-nav     { display: flex; align-items: center; gap: 2rem; }
+    .site-logo    { font-weight: 700; font-size: 1.25rem; color: #111; }
+    .site-footer  { background: #f5f5f5; border-top: 1px solid #e8e8e8; padding: 2rem 0; margin-top: 4rem; font-size: .875rem; color: #555; }
+    main          { padding: 2rem 0; }
+
+    /* ── Breadcrumb ──────────────────────────────────── */
+    .breadcrumb   { font-size: .875rem; color: #666; padding: .5rem 0; }
+    .breadcrumb ol { list-style: none; display: flex; flex-wrap: wrap; gap: .25rem; }
+    .breadcrumb li + li::before { content: '›'; margin-right: .25rem; color: #999; }
+
+    /* ── Grille produits ─────────────────────────────── */
+    .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.5rem; }
+    .product-card { border: 1px solid #e8e8e8; border-radius: 8px; overflow: hidden; transition: box-shadow .2s; }
+    .product-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.1); }
+    .product-card__img  { aspect-ratio: 1; overflow: hidden; background: #f5f5f5; }
+    .product-card__img img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s; }
+    .product-card:hover .product-card__img img { transform: scale(1.04); }
+    .product-card__body { padding: .875rem; }
+    .product-card__name { font-size: .9rem; font-weight: 500; color: #111; margin-bottom: .25rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .product-card__price { font-size: 1.1rem; font-weight: 700; color: #e63946; }
+    .product-card__rating { font-size: .8rem; color: #f4a20a; margin-top: .25rem; }
+
+    /* ── Boutons ─────────────────────────────────────── */
+    .btn          { display: inline-block; padding: .625rem 1.25rem; border-radius: 6px; font-weight: 600; cursor: pointer; border: none; font-size: .95rem; }
+    .btn-primary  { background: #1a73e8; color: #fff; }
+    .btn-primary:hover { background: #1558b0; text-decoration: none; }
+    .btn-outline  { background: transparent; color: #1a73e8; border: 1.5px solid #1a73e8; }
+
+    /* ── Pagination ──────────────────────────────────── */
+    .pagination   { display: flex; justify-content: center; gap: .5rem; margin-top: 2.5rem; }
+    .pagination a, .pagination span { padding: .5rem .875rem; border: 1px solid #e8e8e8; border-radius: 4px; font-size: .875rem; }
+    .pagination .current { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+
+    /* ── Badges ──────────────────────────────────────── */
+    .badge        { display: inline-block; padding: .2rem .6rem; border-radius: 4px; font-size: .75rem; font-weight: 600; }
+    .badge-instock  { background: #d4edda; color: #155724; }
+    .badge-outstock { background: #f8d7da; color: #721c24; }
+
+    /* ── Étoiles ─────────────────────────────────────── */
+    .stars        { color: #f4a20a; letter-spacing: .1rem; }
+  </style>
+  {% block extra_css %}{% endblock %}
+
+  <link rel="icon" href="/static/img/favicon.ico" type="image/x-icon">
+</head>
+
+<body>
+
+{# ── En-tête ─────────────────────────────────────────────────────────────── #}
+<header class="site-header" role="banner">
+  <div class="container">
+    <nav class="site-nav" aria-label="Navigation principale">
+      <a href="/" class="site-logo" aria-label="{{ SITE_NAME }} — Accueil">{{ SITE_NAME }}</a>
+      <a href="{% url 'catalog:product_list' %}">Catalogue</a>
+    </nav>
+  </div>
+</header>
+
+{# ── Fil d'Ariane ────────────────────────────────────────────────────────── #}
+{% if breadcrumb %}
+<nav class="breadcrumb" aria-label="Fil d'Ariane">
+  <div class="container">
+    <ol>
+      {% for crumb in breadcrumb %}
+      <li>
+        {% if crumb.url %}
+          <a href="{{ crumb.url }}">{{ crumb.name }}</a>
+        {% else %}
+          <span aria-current="page">{{ crumb.name }}</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+</nav>
+{% endif %}
+
+{# ── Contenu principal ───────────────────────────────────────────────────── #}
+<main id="main-content" role="main">
+  <div class="container">
+    {% block content %}{% endblock %}
+  </div>
+</main>
+
+{# ── Pied de page ────────────────────────────────────────────────────────── #}
+<footer class="site-footer" role="contentinfo">
+  <div class="container">
+    <p>&copy; {% now "Y" %} {{ SITE_NAME }}. Tous droits réservés.</p>
+    <nav aria-label="Liens utiles" style="margin-top:.5rem;">
+      <a href="/sitemap.xml">Plan du site</a>
+    </nav>
+  </div>
+</footer>
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>
